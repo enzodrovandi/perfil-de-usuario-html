@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat con xAI</title>
+    <style>
+        body { font-family: sans-serif; background: #222; color: #eee; max-width: 600px; margin: 20px auto; }
+        #chat-container { border: 1px solid #444; padding: 10px; height: 400px; overflow-y: scroll; margin-bottom: 10px; }
+        #chat-form { display: flex; }
+        #chat-input { flex-grow: 1; padding: 8px; border: 1px solid #444; background: #333; color: #eee; }
+        button { padding: 8px 15px; border: none; background: #007bff; color: white; cursor: pointer; }
+        .user-message { text-align: right; color: #7af; }
+        .ai-message { text-align: left; color: #9f9; }
+    </style>
+</head>
+<body>
+
+<h1>Mi Chat con xAI</h1>
+<div id="chat-container"></div>
+<form id="chat-form">
+    <input id="chat-input" type="text" placeholder="Escribe tu mensaje aquí..." autocomplete="off">
+    <button type="submit">Enviar</button>
+</form>
+
+<script>
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatContainer = document.getElementById('chat-container');
+
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const userMessage = chatInput.value.trim();
+      if (!userMessage) return;
+
+      // Muestra el mensaje del usuario
+      appendMessage(userMessage, 'user-message');
+      chatInput.value = '';
+
+      // Llama a nuestra API que creamos en api/chat.js
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: userMessage }],
+        }),
+      });
+
+      // Procesa la respuesta en streaming
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let aiMessageContent = '';
+      const aiMessageDiv = appendMessage('', 'ai-message'); // Crea el div para la IA
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value);
+        // Busca y extrae el contenido JSON del chunk
+        chunk.match(/0:"(.*?)"\n/g)?.forEach(match => {
+            try {
+                const content = JSON.parse(match.replace(/0:"(.*?)"\n/g, '"$1"'));
+                aiMessageContent += content;
+                aiMessageDiv.innerText = aiMessageContent;
+            } catch {}
+        });
+      }
+    });
+
+    function appendMessage(content, className) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = className;
+      messageDiv.innerText = content;
+      chatContainer.appendChild(messageDiv);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return messageDiv;
+    }
+</script>
+
+</body>
+</html>
