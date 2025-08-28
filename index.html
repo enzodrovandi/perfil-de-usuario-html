@@ -27,53 +27,55 @@
     const chatContainer = document.getElementById('chat-container');
 
     chatForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const userMessage = chatInput.value.trim();
-      if (!userMessage) return;
+        e.preventDefault();
+        const userMessage = chatInput.value.trim();
+        if (!userMessage) return;
 
-      // Muestra el mensaje del usuario
-      appendMessage(userMessage, 'user-message');
-      chatInput.value = '';
+        appendMessage(userMessage, 'user-message');
+        chatInput.value = '';
+        const aiMessageDiv = appendMessage('Escribiendo...', 'ai-message');
 
-      // Llama a nuestra API que creamos en api/chat.js
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [{ role: 'user', content: userMessage }],
-        }),
-      });
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    messages: [{ role: 'user', content: userMessage }],
+                }),
+            });
 
-      // Procesa la respuesta en streaming
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let aiMessageContent = '';
-      const aiMessageDiv = appendMessage('', 'ai-message'); // Crea el div para la IA
+            if (!response.ok) {
+                aiMessageDiv.innerText = `Error: ${response.statusText}`;
+                return;
+            }
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        const chunk = decoder.decode(value);
-        // Busca y extrae el contenido JSON del chunk
-        chunk.match(/0:"(.*?)"\n/g)?.forEach(match => {
-            try {
-                const content = JSON.parse(match.replace(/0:"(.*?)"\n/g, '"$1"'));
-                aiMessageContent += content;
-                aiMessageDiv.innerText = aiMessageContent;
-            } catch {}
-        });
-      }
+            // Lector de stream simple y universal
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let fullResponse = '';
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+
+                fullResponse += decoder.decode(value, { stream: true });
+                aiMessageDiv.innerText = fullResponse;
+            }
+
+        } catch (error) {
+            aiMessageDiv.innerText = `Error de conexión: ${error.message}`;
+            console.error(error);
+        }
     });
 
     function appendMessage(content, className) {
-      const messageDiv = document.createElement('div');
-      messageDiv.className = className;
-      messageDiv.innerText = content;
-      chatContainer.appendChild(messageDiv);
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-      return messageDiv;
+        const messageDiv = document.createElement('div');
+        messageDiv.className = className;
+        messageDiv.innerText = content;
+        chatContainer.appendChild(messageDiv);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+        return messageDiv;
     }
 </script>
-
 </body>
 </html>
